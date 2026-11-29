@@ -1,0 +1,174 @@
+{
+ "version": "1.0",
+ "date": "2026-11-28",
+ "cli": "bs-src/target/release/bitsurgeon",
+ "models": {
+  "Qwen3-1.7B": {
+   "dir": "work/Qwen3-1.7B",
+   "artifacts": {
+    "imatrix": {
+     "path": "work/Qwen3-1.7B/imatrix16k.dat",
+     "sha256": "e1d7f1fbc89be67198be0c07e9632e27ce3b27b682206119b8c064f61823b251"
+    },
+    "stock_imatrix_provenance": {
+     "stock-q4_k_m.imatrix.sha256": "e1d7f1fbc89be67198be0c07e9632e27ce3b27b682206119b8c064f61823b251"
+    },
+    "passports": [
+     "work/Qwen3-1.7B/passport-history.json",
+     "work/Qwen3-1.7B/passport.json"
+    ],
+    "pairs": [
+     "work/Qwen3-1.7B/pairs.json"
+    ]
+   },
+   "dry_runs": [
+    {"recipe": "recipe-2opt.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-equal.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-floor-q3_k.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-long-ctx.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-quality.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-refix.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-speed.yaml", "status": "HISTORICAL_SKIP_REPRO"}
+   ]
+  },
+  "Qwen3-8B": {
+   "dir": "work/Qwen3-8B",
+   "artifacts": {
+    "imatrix": {
+     "path": "work/Qwen3-8B/imatrix.dat",
+     "sha256": "aa352a6166d4534574d8d1fbaba6d66ccb8523dc67d87fe04bdadd35e1411f35"
+    },
+    "stock_imatrix_provenance": {
+     "stock-iq3_s.imatrix.sha256": "aa352a6166d4534574d8d1fbaba6d66ccb8523dc67d87fe04bdadd35e1411f35"
+    },
+    "items": [
+     "work/Qwen3-8B/bfcl-8b-equal/bfcl-equal-off-items.jsonl",
+     "work/Qwen3-8B/bfcl-8b-equal/bfcl-equal-simple-items.jsonl",
+     "work/Qwen3-8B/bfcl-8b-equal-ffn/bfcl-equal-ffn-off-items.jsonl",
+     "work/Qwen3-8B/bfcl-off-items.jsonl",
+     "work/Qwen3-8B/bfcl-on-items.jsonl",
+     "work/Qwen3-8B/bfcl-stock-iq3_s-fairoff-items.jsonl",
+     "work/Qwen3-8B/bfcl-stock-iq3_s-fairon-items.jsonl",
+     "work/Qwen3-8B/items.jsonl"
+    ],
+    "passports": [
+     "work/Qwen3-8B/bfcl-8b-equal/bfcl-equal-off-passport.json",
+     "work/Qwen3-8B/bfcl-8b-equal/bfcl-equal-simple-passport.json",
+     "work/Qwen3-8B/bfcl-8b-equal-ffn/bfcl-equal-ffn-off-passport.json",
+     "work/Qwen3-8B/bfcl-off-passport.json",
+     "work/Qwen3-8B/bfcl-on-passport.json",
+     "work/Qwen3-8B/bfcl-replay-passport.json",
+     "work/Qwen3-8B/bfcl-stock-iq3_s-fairoff-passport.json",
+     "work/Qwen3-8B/bfcl-stock-iq3_s-fairon-passport.json",
+     "work/Qwen3-8B/bfcl-stress-naive-passport.json",
+     "work/Qwen3-8B/bfcl-stress-unbumped-passport.json",
+     "work/Qwen3-8B/bfcl-stress-v2-passport.json",
+     "work/Qwen3-8B/bfcl-unbumped-passport.json",
+     "work/Qwen3-8B/bfcl-v2-neutral-emb-passport.json",
+     "work/Qwen3-8B/bfcl-v2-neutral-passport.json",
+     "work/Qwen3-8B/bfcl-v2-replay-passport.json",
+     "work/Qwen3-8B/passport-history.json",
+     "work/Qwen3-8B/passport.json"
+    ],
+    "bench": [
+     "work/Qwen3-8B/final-bench-bs-2opt-equal-ffn.json",
+     "work/Qwen3-8B/final-bench-bs-2opt.json",
+     "work/Qwen3-8B/final-bench-stock-iq3_s.json"
+    ],
+    "postmortem": [
+     "work/Qwen3-8B/bfcl-off-postmortem.json",
+     "work/Qwen3-8B/bfcl-on-postmortem.json"
+    ],
+    "pairs": [
+     "work/Qwen3-8B/pairs.json"
+    ]
+   },
+   "dry_runs": [
+    {"recipe": "recipe-2opt-equal-ffn.yaml", "status": "POSTPROCESSED_SKIP_SOLVE"},
+    {"recipe": "recipe-2opt-equal.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-2opt.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-bumped-neutral-emb.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-bumped-neutral.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-bumped.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-cal.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-cal8b-floor.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-cal8b.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-quality.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-speed.yaml", "status": "HISTORICAL_SKIP_REPRO"}
+   ]
+  },
+  "Qwen3-30B-A3B": {
+   "dir": "work/Qwen3-30B-A3B",
+   "artifacts": {
+    "imatrix": {
+     "path": "work/Qwen3-30B-A3B/imatrix.gguf",
+     "sha256": "2bee052b7f7a3e53485ce852c3d68502a2ad59dab1178697658aa9652fd9f2e0"
+    },
+    "stock_imatrix_provenance": {
+     "stock-iq3_xxs.imatrix.sha256": "2bee052b7f7a3e53485ce852c3d68502a2ad59dab1178697658aa9652fd9f2e0",
+     "stock-q3_k_m.imatrix.sha256": "2bee052b7f7a3e53485ce852c3d68502a2ad59dab1178697658aa9652fd9f2e0"
+    },
+    "items": [
+     "work/Qwen3-30B-A3B/bfcl-30b-bs-equal/bfcl-bs-equal-30boff-items.jsonl",
+     "work/Qwen3-30B-A3B/bfcl-30b-bs-equal/bfcl-bs-equal-30bon-items.jsonl",
+     "work/Qwen3-30B-A3B/bfcl-30b-stock-q3_k_m/bfcl-stock-q3_k_m-30boff-items.jsonl",
+     "work/Qwen3-30B-A3B/bfcl-30b-stock-q3_k_m/bfcl-stock-q3_k_m-30bon-items.jsonl"
+    ],
+    "passports": [
+     "work/Qwen3-30B-A3B/bfcl-30b-bs-equal/bfcl-bs-equal-30boff-passport.json",
+     "work/Qwen3-30B-A3B/bfcl-30b-bs-equal/bfcl-bs-equal-30bon-passport.json",
+     "work/Qwen3-30B-A3B/bfcl-30b-stock-q3_k_m/bfcl-stock-q3_k_m-30boff-passport.json",
+     "work/Qwen3-30B-A3B/bfcl-30b-stock-q3_k_m/bfcl-stock-q3_k_m-30bon-passport.json"
+    ],
+    "bench": [
+     "work/Qwen3-30B-A3B/final-bench-bs-equal.json",
+     "work/Qwen3-30B-A3B/final-bench-stock-q3_k_m.json"
+    ],
+    "validation": [
+     "work/Qwen3-30B-A3B/validation.json"
+    ]
+   },
+   "dry_runs": [
+    {"recipe": "recipe-cluster2opt.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-equal.yaml", "status": "PASS"},
+    {"recipe": "recipe-quality.yaml", "status": "HISTORICAL_SKIP_REPRO"},
+    {"recipe": "recipe-speed.yaml", "status": "HISTORICAL_SKIP_REPRO"}
+   ]
+  }
+ },
+ "candidates": {
+  "Qwen3-1.7B": {
+   "path": "work/Qwen3-1.7B/bs-refix-fair.gguf",
+   "bytes": 1282396640,
+   "sha256": "c39b99eff3cd1ca2df5f61c455092e07305a909eedead6d10bd50831cfa927a7",
+   "stock_path": "work/Qwen3-1.7B/stock-q4_k_m.gguf",
+   "stock_bytes": 1282439648,
+   "byte_budget_ok": true,
+   "recipe": "work/Qwen3-1.7B/refix-fair-recipe/recipe.yaml",
+   "tensor_bytes": 1276444672
+  },
+  "Qwen3-8B": {
+   "path": "work/Qwen3-8B/bs-2opt-equal-ffn.gguf",
+   "bytes": 3788584064,
+   "sha256": "21178938b35779806a4931f4a9a624cbf7b63e9486b278c7dffcfa7a85ae839e",
+   "stock_path": "work/Qwen3-8B/stock-iq3_s.gguf",
+   "stock_bytes": 3789665408,
+   "byte_budget_ok": true,
+   "recipe": "work/Qwen3-8B/recipe-2opt-equal-ffn.yaml",
+   "tensor_bytes": 3782627328
+  },
+  "Qwen3-30B-A3B": {
+   "path": "work/Qwen3-30B-A3B/bs-equal.gguf",
+   "bytes": 14711812032,
+   "sha256": "a83e58127f09e9fc667ce1b875c2141b4e1d9e340a14783decb26246de910ee9",
+   "stock_path": "work/Qwen3-30B-A3B/stock-q3_k_m.gguf",
+   "stock_bytes": 14711846848,
+   "byte_budget_ok": true,
+   "recipe": "work/Qwen3-30B-A3B/recipe-equal.yaml",
+   "tensor_bytes": 14705842176
+  }
+ },
+ "errors": [],
+ "launch_contract": ["-fa on", "-fit off", "-ctk q8_0", "-ctv q8_0", "-lm mmap"],
+ "status": "PASS"
+}

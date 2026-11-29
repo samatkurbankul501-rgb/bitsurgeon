@@ -1,0 +1,7 @@
+target/
+testdata/*.gguf
+!testdata/qwen3-8b-synth.gguf
+worker/.venv/
+__pycache__/
+*.pyc
+.uv-cache/
