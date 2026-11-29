@@ -67,7 +67,7 @@ impl ModelDims {
         let head_dim = g
             .arch_u64("attention.key_length")
             .filter(|d| *d > 0)
-            .unwrap_or(if n_heads > 0 { n_embd / n_heads } else { 0 });
+            .unwrap_or_else(|| n_embd.checked_div(n_heads).unwrap_or(0));
         let n_ffn = g.arch_u64("feed_forward_length").unwrap_or(0);
         let n_vocab = g
             .arch_u64("vocab_size")
