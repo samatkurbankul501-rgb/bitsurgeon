@@ -4,6 +4,13 @@ Open per-layer mixed-precision GGUF compiler for **dense and fused Qwen3 MoE** m
 
 BitSurgeon v1.0 combines zero-copy GGUF preflight, streaming diagonal Fisher (`fdiag`), log-headroom allocation, stock `llama-quantize` export, and an agentic degradation passport. It emits standard single-file GGUF artifacts and reproducible `recipe.yaml` manifests. The release prioritizes verified byte, provenance, and statistical contracts over feature breadth.
 
+## Verified model collection
+
+- [Qwen3-30B-A3B-BitSurgeon-GGUF](https://huggingface.co/abooka8/Qwen3-30B-A3B-BitSurgeon-GGUF) — flagship fused MoE result.
+- [Qwen3-8B-BitSurgeon-GGUF](https://huggingface.co/abooka8/Qwen3-8B-BitSurgeon-GGUF) — sub-4-bit dense equal-byte candidate.
+- [Qwen3-1.7B-BitSurgeon-GGUF](https://huggingface.co/abooka8/Qwen3-1.7B-BitSurgeon-GGUF) — equal-imatrix negative control / tail-only result.
+- [BitSurgeon v1.0 — Verified Equal-Byte GGUF collection](https://huggingface.co/collections/abooka8/bitsurgeon-v10-verified-equal-byte-gguf-6b0bde6dfd628d08dc130210).
+
 ## Verified Equal-Byte, Equal-Imatrix Results (v1.0.0)
 
 Every candidate is compared against a stock `llama-quantize` baseline built from the **same FP16 GGUF source** and the **same `imatrix` (SHA-256 matched)**, with the strict constraint `candidate_bytes <= stock_bytes`. All exports are verified tensor-by-tensor with zero silent `tensor_type_fallback` deviations.
