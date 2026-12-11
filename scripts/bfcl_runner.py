@@ -5,6 +5,7 @@ Surgical failed-only bump decided on 60% split, recovery measured on untouched 4
 import json
 import os
 import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -64,16 +65,17 @@ def load_tasks(limit=None, include_simple=True, stratified=False):
         pa_name = "simple_python" if cat == "simple" else cat
         pa_f = GORILLA / "bfcl_eval/data/possible_answer" / f"BFCL_v4_{pa_name}.json"
         pa = {}
-        if not pa_f.exists():
+        if pa_f.exists():
+            try:
+                raw = json.loads(pa_f.read_text())
+            except json.JSONDecodeError:
+                raw = [json.loads(l) for l in pa_f.read_text().splitlines() if l.strip()]
+            entries = raw if isinstance(raw, list) else [raw]
+            for r in entries:
+                if isinstance(r, dict) and "id" in r:
+                    pa[r["id"]] = r.get("ground_truth", r)
+        elif cat not in NOCALL:
             raise FileNotFoundError(f"missing BFCL possible answers: {pa_f}")
-        try:
-            raw = json.loads(pa_f.read_text())
-        except json.JSONDecodeError:
-            raw = [json.loads(l) for l in pa_f.read_text().splitlines() if l.strip()]
-        entries = raw if isinstance(raw, list) else [raw]
-        for r in entries:
-            if isinstance(r, dict) and "id" in r:
-                pa[r["id"]] = r.get("ground_truth", r)
         for l in f.read_text().splitlines():
             if not l.strip():
                 continue
@@ -91,7 +93,7 @@ def load_tasks(limit=None, include_simple=True, stratified=False):
             tasks.append({"id": r["id"], "cat": cat, "messages": msgs,
                           "tools": funcs, "raw_tools": raw_funcs, "expect_call": cat not in NOCALL,
                           "possible": pa.get(r["id"])})
-    missing_answers = [t["id"] for t in tasks if t["possible"] is None]
+    missing_answers = [t["id"] for t in tasks if t["expect_call"] and t["possible"] is None]
     if missing_answers:
         raise RuntimeError(f"missing possible answers for {len(missing_answers)} BFCL tasks: {missing_answers[:5]}")
     rng = np.random.default_rng(11)
@@ -152,10 +154,19 @@ def run_side(model, tasks, reasoning, tok, trigger_id):
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", PORT)) == 0:
             raise RuntimeError(f"port {PORT} is already occupied; refusing to evaluate against an unknown server")
-    proc = subprocess.Popen([str(SERVER), "-m", str(model), "--port", str(PORT), "--host", "127.0.0.1",
-                             "-ngl", os.environ.get("BS_NGPU_LAYERS", "99"), "-sm", os.environ.get("BS_SPLIT_MODE", "layer"), "-fa", "on", "-fit", "off", "-ctk", "q8_0", "-ctv", "q8_0", "-lm", "mmap",
-                             "-c", os.environ.get("BS_CTX", "65536"), "-np", os.environ.get("BS_NP", "8"), "--jinja", "--log-disable"],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server = Path(os.environ.get("BS_LLAMA_SERVER", SERVER))
+    kv = os.environ.get("BS_KV", "q8_0")
+    extra_args = shlex.split(os.environ.get("BS_SERVER_ARGS", ""))
+    server_log = None
+    log_args = ["--log-disable"]
+    if os.environ.get("BS_SERVER_LOG"):
+        server_log = open(os.environ["BS_SERVER_LOG"], "w")
+        log_args = []
+    proc = subprocess.Popen([str(server), "-m", str(model), "--port", str(PORT), "--host", "127.0.0.1",
+                             "-ngl", os.environ.get("BS_NGPU_LAYERS", "99"), "-sm", os.environ.get("BS_SPLIT_MODE", "layer"), "-fa", "on", "-fit", "off", "-ctk", kv, "-ctv", kv, "-lm", "mmap",
+                             "-c", os.environ.get("BS_CTX", "65536"), "-np", os.environ.get("BS_NP", "8"), "--jinja", *log_args, *extra_args],
+                            stdout=server_log if server_log else subprocess.DEVNULL,
+                            stderr=server_log if server_log else subprocess.DEVNULL)
     out = []
     try:
         wait_health()
@@ -255,6 +266,8 @@ def run_side(model, tasks, reasoning, tok, trigger_id):
             proc.wait(timeout=30)
         except subprocess.TimeoutExpired:
             proc.kill()
+        if server_log is not None:
+            server_log.close()
     return out
 
 

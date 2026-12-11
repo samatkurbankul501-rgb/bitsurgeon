@@ -1,12 +1,13 @@
 use anyhow::{bail, Context, Result};
 use memmap2::Mmap;
+use serde::Serialize;
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::Path;
 
 use crate::quant::Quant;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub enum Value {
     U8(u8),
     I8(i8),
@@ -69,6 +70,7 @@ pub struct TensorInfo {
     pub quant: Option<Quant>,
     pub raw_type: u32,
     pub offset: u64, // relative to data section
+    pub stored_bytes: u64,
 }
 
 impl TensorInfo {
@@ -84,10 +86,7 @@ impl TensorInfo {
         self.dims[0]
     }
     pub fn bytes(&self) -> u64 {
-        match self.quant {
-            Some(q) => q.bytes_for(self.numel()),
-            None => self.numel() * 4, // unknown types: assume f32 upper bound
-        }
+        self.stored_bytes
     }
 
     pub fn validate(&self, alignment: u64) -> Result<()> {
@@ -97,18 +96,9 @@ impl TensorInfo {
         let numel = self
             .checked_numel()
             .ok_or_else(|| anyhow::anyhow!("tensor {}: dimensions overflow", self.name))?;
-        let bytes = match self.quant {
-            Some(q) => q.checked_bytes_for(numel),
-            None => numel.checked_mul(4),
+        if numel == 0 || self.stored_bytes == 0 {
+            bail!("tensor {}: empty data range", self.name);
         }
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "tensor {}: invalid size {} for {:?}",
-                self.name,
-                numel,
-                self.quant
-            )
-        })?;
         if !self.offset.is_multiple_of(alignment) {
             bail!(
                 "tensor {}: offset {} is not aligned to {}",
@@ -118,7 +108,7 @@ impl TensorInfo {
             );
         }
         self.offset
-            .checked_add(bytes)
+            .checked_add(self.stored_bytes)
             .ok_or_else(|| anyhow::anyhow!("tensor {}: data range overflow", self.name))?;
         Ok(())
     }
@@ -287,6 +277,7 @@ impl Gguf {
                 quant: Quant::from_ggml_id(raw_type),
                 raw_type,
                 offset,
+                stored_bytes: 0,
             });
         }
         let alignment = metadata
@@ -307,6 +298,34 @@ impl Gguf {
                 data_start,
                 mmap.len()
             );
+        }
+        let mut order: Vec<usize> = (0..tensors.len()).collect();
+        order.sort_by_key(|&i| tensors[i].offset);
+        for (rank, &idx) in order.iter().enumerate() {
+            let start = tensors[idx].offset;
+            let end = if rank + 1 < order.len() {
+                tensors[order[rank + 1]].offset
+            } else {
+                mmap.len() as u64 - data_start
+            };
+            let range = end.checked_sub(start).ok_or_else(|| {
+                anyhow::anyhow!("tensor {}: invalid data range", tensors[idx].name)
+            })?;
+            let stored_bytes = match tensors[idx].quant {
+                Some(q) => q.checked_bytes_for(tensors[idx].numel()).ok_or_else(|| {
+                    anyhow::anyhow!("tensor {}: invalid quantized size", tensors[idx].name)
+                })?,
+                None => range,
+            };
+            if stored_bytes > range {
+                bail!(
+                    "tensor {}: stored bytes {} exceed data range {}",
+                    tensors[idx].name,
+                    stored_bytes,
+                    range
+                );
+            }
+            tensors[idx].stored_bytes = stored_bytes;
         }
         for tensor in &tensors {
             tensor.validate(alignment)?;
@@ -338,6 +357,30 @@ impl Gguf {
     }
     pub fn arch_u64(&self, suffix: &str) -> Option<u64> {
         self.arch_key(suffix).and_then(|v| v.as_u64())
+    }
+
+    pub fn mtp_block_start(&self) -> Option<u64> {
+        let layers = self.arch_u64("block_count")?;
+        let mtp_layers = self.arch_u64("nextn_predict_layers")?;
+        if mtp_layers > 0 && mtp_layers <= layers {
+            Some(layers - mtp_layers)
+        } else {
+            None
+        }
+    }
+
+    pub fn is_mtp_tensor(&self, tensor: &TensorInfo) -> bool {
+        tensor.is_mtp()
+            || self
+                .mtp_block_start()
+                .is_some_and(|start| tensor.name.starts_with(&format!("blk.{}.", start)))
+    }
+
+    pub fn mtp_tensors(&self) -> Vec<&TensorInfo> {
+        self.tensors
+            .iter()
+            .filter(|t| self.is_mtp_tensor(t))
+            .collect()
     }
 
     pub fn total_bytes(&self) -> Result<u64> {
@@ -429,10 +472,33 @@ pub(crate) mod testutil {
             self.u64(s.len() as u64);
             self.buf.extend_from_slice(s.as_bytes());
         }
+        pub fn kv_u32(&mut self, k: &str, v: u32) {
+            self.str(k);
+            self.u32(4);
+            self.u32(v);
+        }
         pub fn kv_u64(&mut self, k: &str, v: u64) {
             self.str(k);
             self.u32(10);
             self.u64(v);
+        }
+        pub fn kv_array_u32(&mut self, k: &str, values: &[u32]) {
+            self.str(k);
+            self.u32(9);
+            self.u32(4);
+            self.u64(values.len() as u64);
+            for &v in values {
+                self.u32(v);
+            }
+        }
+        pub fn kv_array_str(&mut self, k: &str, values: &[&str]) {
+            self.str(k);
+            self.u32(9);
+            self.u32(8);
+            self.u64(values.len() as u64);
+            for &v in values {
+                self.str(v);
+            }
         }
         pub fn kv_str(&mut self, k: &str, v: &str) {
             self.str(k);
@@ -556,13 +622,94 @@ mod tests {
     }
 
     #[test]
-    fn header_only_requires_data_bounds_check() {
+    fn header_only_is_rejected() {
         let bytes = synthetic_gguf(&[("blk.0.attn_q.weight", vec![256, 256], 8)], &[], "llama");
         let p = write_temp(&bytes, "header-only");
         let header_len = Gguf::open(&p).unwrap().data_start as usize;
         std::fs::write(&p, &bytes[..header_len]).unwrap();
+        assert!(Gguf::open(&p).is_err());
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn unknown_type_uses_stored_data_range() {
+        let mut w = Writer::new();
+        w.buf.extend_from_slice(b"GGUF");
+        w.u32(3);
+        w.u64(1);
+        w.u64(1);
+        w.kv_str("general.architecture", "qwen35");
+        w.tensor("custom.weight", &[256, 256], 143, 0);
+        while !w.buf.len().is_multiple_of(32) {
+            w.buf.push(0);
+        }
+        w.buf.resize(w.buf.len() + 1024, 0);
+        let p = write_temp(&w.buf, "unknown-type");
         let g = Gguf::open(&p).unwrap();
-        assert!(g.validate_data_bounds().is_err());
+        assert!(g.tensors[0].quant.is_none());
+        assert_eq!(g.tensors[0].stored_bytes, 1024);
+        assert_eq!(g.total_bytes().unwrap(), 1024);
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn unknown_type_sorts_nonmonotonic_offsets() {
+        let mut w = Writer::new();
+        w.buf.extend_from_slice(b"GGUF");
+        w.u32(3);
+        w.u64(2);
+        w.u64(1);
+        w.kv_str("general.architecture", "qwen35");
+        w.tensor("later.weight", &[256, 256], 143, 64);
+        w.tensor("earlier.weight", &[256, 256], 143, 0);
+        while !w.buf.len().is_multiple_of(32) {
+            w.buf.push(0);
+        }
+        w.buf.resize(w.buf.len() + 128, 0);
+        let p = write_temp(&w.buf, "nonmonotonic");
+        let g = Gguf::open(&p).unwrap();
+        assert_eq!(g.tensors[0].stored_bytes, 64);
+        assert_eq!(g.tensors[1].stored_bytes, 64);
+        assert_eq!(g.total_bytes().unwrap(), 128);
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn unknown_type_last_range_includes_alignment_padding() {
+        let mut w = Writer::new();
+        w.buf.extend_from_slice(b"GGUF");
+        w.u32(3);
+        w.u64(1);
+        w.u64(1);
+        w.kv_str("general.architecture", "qwen35");
+        w.tensor("custom.weight", &[256, 256], 143, 0);
+        while !w.buf.len().is_multiple_of(32) {
+            w.buf.push(0);
+        }
+        w.buf.resize(w.buf.len() + 1024 + 64, 0);
+        let p = write_temp(&w.buf, "last-padding");
+        let g = Gguf::open(&p).unwrap();
+        assert_eq!(g.tensors[0].stored_bytes, 1088);
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn mtp_inventory_includes_whole_nextn_block() {
+        let bytes = synthetic_gguf(
+            &[
+                ("blk.4.attn_q.weight", vec![256, 256], 8),
+                ("blk.4.nextn.eh_proj.weight", vec![256, 256], 8),
+            ],
+            &[
+                ("qwen35.block_count", 5),
+                ("qwen35.nextn_predict_layers", 1),
+            ],
+            "qwen35",
+        );
+        let p = write_temp(&bytes, "mtp-block");
+        let g = Gguf::open(&p).unwrap();
+        assert_eq!(g.mtp_block_start(), Some(4));
+        assert_eq!(g.mtp_tensors().len(), 2);
         std::fs::remove_file(&p).ok();
     }
 

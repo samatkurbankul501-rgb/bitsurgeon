@@ -109,6 +109,12 @@ enum Cmd {
         #[arg(long, default_value = "q8_0")]
         base_ftype: String,
     },
+    /// Remove a complete MTP/nextn block without re-quantizing tensor bytes
+    StripMtp {
+        source: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Certify paired base/quant tool-call outcomes: whether-to-call, which-tool, JSON-valid
     Certify {
         #[arg(long)]
@@ -162,6 +168,13 @@ fn preflight(
         let n_local = dims.swa_layers.iter().filter(|x| **x).count();
         println!("SWA: window {} on {}/{} layers", w, n_local, dims.n_layers);
     }
+    if let Some(interval) = dims.full_attention_interval {
+        let full = dims.kv_layers.iter().filter(|&&x| x).count();
+        println!(
+            "Hybrid attention: full KV on {}/{} layers (interval {})",
+            full, dims.n_layers, interval
+        );
+    }
     if let Some(e) = dims.n_experts {
         println!(
             "MoE: {} experts (3D expert tensors are single allocation units)",
@@ -183,6 +196,15 @@ fn preflight(
             0.0
         }
     );
+    let unsupported: Vec<_> = g.tensors.iter().filter(|t| t.quant.is_none()).collect();
+    if !unsupported.is_empty() {
+        let bytes: u64 = unsupported.iter().map(|t| t.bytes()).sum();
+        println!(
+            "WARN: {} tensors use unsupported custom GGUF types ({:.2} GiB stored); stock re-quantization is unavailable",
+            unsupported.len(),
+            bytes as f64 / GIB as f64
+        );
+    }
     println!();
     println!(
         "VRAM budget @ {:.2} GiB limit, ctx {}, KV {}:",
@@ -223,7 +245,7 @@ fn preflight(
             t.bytes() as f64 / MIB as f64
         );
     }
-    let mtp: Vec<_> = g.tensors.iter().filter(|t| t.is_mtp()).collect();
+    let mtp = g.mtp_tensors();
     if !mtp.is_empty() {
         let mtp_bytes: u64 = mtp.iter().map(|t| t.bytes()).sum();
         println!(
@@ -315,13 +337,17 @@ fn main() -> Result<()> {
             preflight(&g, &dims, &plan, backend)?;
             if let Some(p) = json {
                 let out = serde_json::json!({
-                    "dims": dims, "vram": plan,
+                    "dims": dims, "vram": plan, "metadata": g.metadata,
                     "tensors": g.tensors.iter().map(|t| serde_json::json!({
                         "name": t.name, "dims": t.dims, "quant": t.quant.map(|q| q.name()),
+                        "raw_type": t.raw_type, "supported_type": t.quant.is_some(),
                         "bytes": t.bytes(), "linear": t.is_linear(), "protected": t.is_protected(),
-                        "mtp": t.is_mtp(),
+                        "mtp": g.is_mtp_tensor(t),
                         "menu": Quant::ALL.iter().filter(|q| q.compatible(t.ne0()) && !backend.kernel_penalty(**q).is_infinite())
                             .map(|q| q.name()).collect::<Vec<_>>(),
+                    })).collect::<Vec<_>>(),
+                    "mtp": g.mtp_tensors().iter().map(|t| serde_json::json!({
+                        "name": t.name, "dims": t.dims, "raw_type": t.raw_type, "bytes": t.bytes(),
                     })).collect::<Vec<_>>(),
                 });
                 std::fs::write(&p, serde_json::to_string_pretty(&out)?)?;
@@ -353,6 +379,9 @@ fn main() -> Result<()> {
             llama_bench,
         } => {
             let g = Gguf::open(&gguf)?;
+            if g.tensors.iter().any(|t| t.quant.is_none()) {
+                bail!("source contains unsupported custom GGUF tensor types; stock llama-quantize cannot re-quantize it");
+            }
             let dims = ModelDims::from_gguf(&g)?;
             let backend = parse_backend(&backend)?;
             let profile = parse_profile(&profile)?;
@@ -551,6 +580,9 @@ fn main() -> Result<()> {
                 );
             }
             let source_g = Gguf::open(&source)?;
+            if source_g.tensors.iter().any(|t| t.quant.is_none()) {
+                bail!("source contains unsupported custom GGUF tensor types; stock llama-quantize cannot re-quantize it");
+            }
             source_g.validate_data_bounds()?;
             let expected: BTreeSet<&str> = r.tensors.keys().map(String::as_str).collect();
             let source_names: BTreeSet<&str> =
@@ -661,6 +693,10 @@ fn main() -> Result<()> {
                 "OK: all {} tensors honored byte-for-byte, no silent fallback",
                 r.tensors.len()
             );
+        }
+        Cmd::StripMtp { source, out } => {
+            let report = bitsurgeon::strip::strip_mtp(&source, &out)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
         Cmd::Certify {
             pairs,

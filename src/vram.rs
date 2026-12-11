@@ -54,6 +54,8 @@ pub struct ModelDims {
     pub n_vocab: u64,
     pub swa_window: Option<u64>,
     pub swa_layers: Vec<bool>,
+    pub full_attention_interval: Option<u64>,
+    pub kv_layers: Vec<bool>,
     pub n_experts: Option<u64>,
 }
 
@@ -84,6 +86,20 @@ impl ModelDims {
         }
         let swa_window = g.swa_window();
         let swa_layers = g.swa_layers(n_layers);
+        let full_attention_interval = g.arch_u64("full_attention_interval").filter(|&v| v > 0);
+        let hybrid = full_attention_interval.is_some()
+            || g.tensors.iter().any(|t| t.name.contains(".ssm_out."));
+        let kv_layers = if hybrid {
+            (0..n_layers)
+                .map(|i| {
+                    let k = format!("blk.{}.attn_k.weight", i);
+                    let v = format!("blk.{}.attn_v.weight", i);
+                    g.tensors.iter().any(|t| t.name == k) && g.tensors.iter().any(|t| t.name == v)
+                })
+                .collect()
+        } else {
+            vec![true; n_layers as usize]
+        };
         let n_experts = g.arch_u64("expert_count").filter(|e| *e > 0);
         Ok(ModelDims {
             arch,
@@ -96,6 +112,8 @@ impl ModelDims {
             n_vocab,
             swa_window,
             swa_layers,
+            full_attention_interval,
+            kv_layers,
             n_experts,
         })
     }
@@ -105,8 +123,10 @@ impl ModelDims {
         let per_token_per_layer =
             2.0 * self.n_kv_heads as f64 * self.head_dim as f64 * kvq.bytes_per_elem();
         let mut total = 0.0;
-        for (i, &is_swa) in self.swa_layers.iter().enumerate() {
-            let _ = i;
+        for (&has_kv, &is_swa) in self.kv_layers.iter().zip(&self.swa_layers) {
+            if !has_kv {
+                continue;
+            }
             let tokens = if is_swa {
                 ctx.min(self.swa_window.unwrap_or(ctx))
             } else {
@@ -268,6 +288,8 @@ mod tests {
             n_vocab: 152064,
             swa_window: None,
             swa_layers: vec![false; 64],
+            full_attention_interval: None,
+            kv_layers: vec![true; 64],
             n_experts: None,
         }
     }
@@ -308,6 +330,29 @@ mod tests {
         let capped = (54.0 * 4096.0 + 10.0 * 32768.0) * 2.0 * 8.0 * 128.0 * 2.0;
         assert!((kv as f64 - capped).abs() < 1.0);
         assert!((kv as f64 / full - 0.2617).abs() < 0.001); // 54/64 local @1/8 window + 10/64 full
+    }
+
+    #[test]
+    fn hybrid_kv_counts_only_full_attention_layers() {
+        let dims = ModelDims {
+            arch: "qwen35".into(),
+            n_layers: 8,
+            n_embd: 5120,
+            n_heads: 24,
+            n_kv_heads: 4,
+            head_dim: 256,
+            n_ffn: 17408,
+            n_vocab: 248320,
+            swa_window: None,
+            swa_layers: vec![false; 8],
+            full_attention_interval: Some(4),
+            kv_layers: vec![false, false, false, true, false, false, false, true],
+            n_experts: None,
+        };
+        assert_eq!(
+            dims.kv_bytes(32768, KvQuant::F16),
+            2 * 2 * 4 * 256 * 2 * 32768
+        );
     }
 
     #[test]
