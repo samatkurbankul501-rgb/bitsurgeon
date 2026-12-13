@@ -4,6 +4,10 @@ Open per-layer mixed-precision GGUF compiler for **dense and fused Qwen3 MoE** m
 
 BitSurgeon v1.0 combines zero-copy GGUF preflight, streaming diagonal Fisher (`fdiag`), log-headroom allocation, stock `llama-quantize` export, and an agentic degradation passport. It emits standard single-file GGUF artifacts and reproducible `recipe.yaml` manifests. The release prioritizes verified byte, provenance, and statistical contracts over feature breadth.
 
+## Nanbeige 4.3 experiment
+
+[Control V2 and V3 results](experiments/nanbeige-4.3-3b/) compare two mixed-precision builds with the upstream Q4_K_M at nearly equal file sizes. [Download GGUF weights](https://huggingface.co/abooka8/Nanbeige4.3-3B-BitSurgeon-GGUF).
+
 ## Verified model collection
 
 - [Qwen3-30B-A3B-BitSurgeon-GGUF](https://huggingface.co/abooka8/Qwen3-30B-A3B-BitSurgeon-GGUF) — flagship fused MoE result.
